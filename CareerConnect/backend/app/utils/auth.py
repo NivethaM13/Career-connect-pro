@@ -1,0 +1,82 @@
+from passlib.context import CryptContext
+from jose import jwt
+from datetime import datetime, timedelta
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+pwd_context = CryptContext(
+    schemes=["bcrypt"],
+    deprecated="auto"
+)
+
+SECRET_KEY = "careerconnectsecret"
+ALGORITHM = "HS256"
+
+security = HTTPBearer()
+
+
+def hash_password(password):
+    return pwd_context.hash(password)
+
+
+def verify_password(plain, hashed):
+    return pwd_context.verify(
+        plain,
+        hashed
+    )
+
+
+def create_access_token(data):
+
+    expire = datetime.utcnow() + timedelta(hours=2)
+
+    payload = data.copy()
+
+    payload.update({"exp": expire})
+
+    token = jwt.encode(
+        payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    return token
+
+
+def verify_token(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        return payload
+
+    except:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Token"
+        )
+
+
+def require_role(required_role):
+
+    def role_checker(
+        user=Depends(verify_token)
+    ):
+
+        if user.get("role") != required_role:
+
+            raise HTTPException(
+                status_code=403,
+                detail="Access Denied"
+            )
+
+        return user
+
+    return role_checker
